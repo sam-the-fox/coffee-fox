@@ -1,5 +1,5 @@
 import logging
-from typing import override
+from typing import ClassVar, override
 from uuid import uuid4
 
 import discord
@@ -8,17 +8,19 @@ from discord import ui
 from discord.ext import commands
 
 from coffee.db import Guild, async_session
+from coffee.utils import CoffeeFoxException
 from config import Config
 
 
 class CoffeeFox(commands.Bot):
     intents = discord.Intents(guilds=True, guild_messages=True)
     logger = logging.getLogger("CoffeeFox")
-    extensions = ["coffee.cogs.level", "coffee.cogs.level_config"]  # noqa: RUF012
+    _extensions: ClassVar[list[str]] = ["coffee.cogs.level", "coffee.cogs.level_config"]
 
     def __init__(self):
         super().__init__(
             commands.when_mentioned,
+            strip_after_prefix=True,
             intents=self.intents,
             description="coffee fox",
             allowed_mentions=discord.AllowedMentions(
@@ -28,7 +30,7 @@ class CoffeeFox(commands.Bot):
 
     @override
     async def setup_hook(self):
-        for ext in self.extensions:
+        for ext in self._extensions:
             self.logger.info("Loading extension %s", ext)
             await self.load_extension(ext)
 
@@ -105,17 +107,6 @@ class CoffeeFox(commands.Bot):
             )
             session.add(Guild(id=guild.id))
             await session.commit()
-
-
-class CoffeeFoxException(commands.CommandError):
-    message: str
-    is_user_error: bool
-
-    def __init__(self, message: str, is_user_error: bool):
-        super().__init__(message)
-        self.message = message
-        self.is_user_error = is_user_error
-
 
 class _ExpectedExceptionView(ui.LayoutView):
     def __init__(

@@ -7,7 +7,13 @@ import sqlalchemy.orm as so
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from coffee.db import NonInitException, async_session
+from coffee.db import (
+    GuildExport,
+    LevelRewardExport,
+    NonInitException,
+    UserExport,
+    async_session,
+)
 from coffee.utils import exp_to_level
 
 from .engine import Base
@@ -45,14 +51,15 @@ class Guild(Base):
         return guild
 
     def to_json(self) -> dict[str, Any]:
-        return {
-            "levels_enabled": self.levels_enabled,
-            "level_rewards": [
-                {"level": r.level, "id": r.role_id} for r in self.level_rewards
+        return GuildExport(
+            levels_enabled=self.levels_enabled,
+            level_rewards=[
+                LevelRewardExport(level=r.level, id=r.role_id)
+                for r in self.level_rewards
             ],
-            "blocked_channels": [str(id) for id in self.blocked_channels],
-            "blocked_roles": [str(id) for id in self.blocked_roles],
-        }
+            blocked_channels=self.blocked_channels,
+            blocked_roles=self.blocked_roles,
+        ).model_dump(mode="json")
 
 
 class LevelReward(Base):
@@ -62,7 +69,7 @@ class LevelReward(Base):
         sa.ForeignKey("guilds.id"), primary_key=True, autoincrement=False
     )
     level: so.Mapped[int] = so.mapped_column(sa.Integer(), primary_key=True)
-    role_id: so.Mapped[int] = so.mapped_column()
+    role_id: so.Mapped[int] = so.mapped_column(sa.BigInteger())
 
 
 class Level(Base):
@@ -130,32 +137,6 @@ class Level(Base):
         return None
 
     def to_json(self) -> dict[str, Any]:
-        out = {
-            "user_id": str(self.user_id),
-            "exp": self.exp,
-        }
-        if self.colour:
-            out["card_color"] = f"#{self.colour:06x}"
-        return out
-
-    @staticmethod
-    def from_json(guild_id: int, input: dict[str, Any]) -> "Level | None":
-        if "user_id" not in input or "exp" not in input:
-            return None
-        if not isinstance(input["exp"], int):
-            return None
-
-        level = Level(
-            guild_id=guild_id, user_id=int(input["user_id"]), exp=input["exp"]
-        )
-        if (
-            "card_color" in input
-            and isinstance(input["card_color"], str)
-            and input["card_color"].startswith("#")
-        ):
-            raw_colour = input["card_color"][1:]
-            colour = int(raw_colour, 16)
-            if colour > 0 and colour <= 16777216:
-                level.colour = colour
-
-        return level
+        return UserExport(
+            user_id=self.user_id, exp=self.exp, card_color=self.colour
+        ).model_dump(mode="json")

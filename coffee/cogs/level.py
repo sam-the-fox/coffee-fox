@@ -93,8 +93,37 @@ class Levels(commands.Cog):
             if not self.can_gain_levels(level):
                 return
 
+            prev_level = level.level
             level.exp += 15 + random.randint(0, 11)
+            current_level = level.level
             await session.commit()
+
+        if current_level <= prev_level:
+            return
+
+        reward = next(
+            (r for r in config.level_rewards if r.level == current_level), None
+        )
+        if not reward:
+            return
+        if reward.role_id in [r.id for r in msg.author.roles]:
+            return
+
+        role = discord.Object(reward.role_id)
+        try:
+            await msg.author.add_roles(
+                role, reason=f"Adding reward for reaching level {current_level}"
+            )
+        except discord.Forbidden:
+            return
+
+        try:
+            await msg.author.send(
+                f"Hey, {msg.author.global_name}! Congratulations on hitting level {current_level} in {msg.guild.name}! "
+                + "Hope you enjoy your new server privileges, and hey, thanks for being here 💚"
+            )
+        except discord.Forbidden:
+            return
 
     @classmethod
     def can_gain_levels(cls, level: Level):

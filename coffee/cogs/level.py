@@ -68,7 +68,8 @@ class Levels(commands.Cog):
         ):
             return
 
-        config = await Guild.get(msg.guild.id)
+        async with async_session() as session:
+            config = await Guild.get(session, msg.guild.id)
         if not config.levels_enabled:
             return
 

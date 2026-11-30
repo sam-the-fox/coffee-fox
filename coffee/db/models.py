@@ -38,14 +38,13 @@ class Guild(Base):
     levels: so.Mapped[list["Level"]] = so.relationship()
 
     @staticmethod
-    async def get(id: int) -> "Guild":
-        async with async_session() as session:
-            statement = (
-                sa.select(Guild)
-                .where(Guild.id == id)
-                .options(so.joinedload(Guild.level_rewards))
-            )
-            guild = await session.scalar(statement)
+    async def get(session: AsyncSession, id: int) -> "Guild":
+        statement = (
+            sa.select(Guild)
+            .where(Guild.id == id)
+            .options(so.joinedload(Guild.level_rewards))
+        )
+        guild = await session.scalar(statement)
         if not guild:
             raise NonInitException("Guild", id)
         return guild
@@ -98,7 +97,7 @@ class Level(Base):
     @staticmethod
     async def get_user(session: AsyncSession, user_id: int, guild_id: int) -> "Level":
         statement = sa.select(Level).where(
-            Level.user_id == user_id and Level.guild_id == guild_id
+            Level.user_id == user_id, Level.guild_id == guild_id
         )
         row = await session.scalar(statement)
         if not row:

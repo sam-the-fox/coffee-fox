@@ -11,12 +11,28 @@ from discord.ext import commands
 from discord.ext.commands import NoPrivateMessage
 from sqlalchemy.dialects.postgresql import insert as upsert
 
-from coffee import CoffeeFox, db
+from coffee import CoffeeFox, async_session
+from coffee.db import (
+    Guild,
+    GuildExport,
+    LeaderboardExport,
+    Level,
+    LevelReward,
+    NonInitException,
+)
 from coffee.utils import CoffeeFoxException
 
 
 async def setup(bot: CoffeeFox):
     await bot.add_cog(LevelConfig(bot))
+
+
+def channel_name(channel: discord.abc.GuildChannel) -> str:
+    return (
+        channel.name
+        if isinstance(channel, discord.CategoryChannel)
+        else channel.mention
+    )
 
 
 class LevelConfig(commands.Cog):
@@ -30,8 +46,196 @@ class LevelConfig(commands.Cog):
 
         if not ctx.guild:
             raise NoPrivateMessage()
-        config = await db.Guild.get(ctx.guild.id)
+        async with async_session() as session:
+            config = await Guild.get(session, ctx.guild.id)
         await ctx.send(view=GuildConfigView(ctx.guild, config))
+
+    @level_config.group("rewards", fallback="show")
+    async def rewards(self, ctx: commands.Context):
+        """Show this server's current level rewards."""
+        return await self.level_config(ctx)
+
+    @rewards.command("add")
+    async def add_reward(self, ctx: commands.Context, level: int, role: discord.Role):
+        """Add a level reward.
+
+        Args:
+            ctx: The command context.
+            level: The level the reward should be given at.
+            role: The role to give as a reward.
+        """
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            reward = await session.scalar(
+                sa.select(LevelReward).where(
+                    LevelReward.guild_id == ctx.guild.id, LevelReward.level == level
+                )
+            )
+            print(
+                sa.select(LevelReward).where(
+                    LevelReward.guild_id == ctx.guild.id, LevelReward.level == level
+                )
+            )
+            if reward:
+                return await ctx.send(
+                    "There is already a reward at that level. "
+                    + "Remove it with `/level-cfg rewards remove` before adding a new reward."
+                )
+
+            await session.execute(
+                sa.insert(LevelReward).values(
+                    guild_id=ctx.guild.id, level=level, role_id=role.id
+                )
+            )
+            await session.commit()
+
+        await ctx.send(
+            f"Success! {role.mention} will now be given to users who reach level {level}."
+        )
+
+    @rewards.command("remove")
+    async def remove_reward(self, ctx: commands.Context, level: int):
+        """Remove a level reward.
+
+        Args:
+            ctx: The command context.
+            level: The level to remove the reward from.
+        """
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            reward = await session.scalar(
+                sa.select(LevelReward).where(
+                    LevelReward.guild_id == ctx.guild.id, LevelReward.level == level
+                )
+            )
+            if not reward:
+                return await ctx.send("There is already no reward at that level.")
+
+            await session.execute(
+                sa.delete(LevelReward).where(
+                    LevelReward.guild_id == ctx.guild.id, LevelReward.level == level
+                )
+            )
+            await session.commit()
+
+        await ctx.send(
+            f"Removed the reward at level {level}! "
+            + f"Users will no longer be given <@&{reward.role_id}> when they reach it."
+        )
+
+    @level_config.group("blocked-channels", fallback="show")
+    async def blocked_channels(self, ctx: commands.Context):
+        """Show this server's current blocked channels."""
+        return await self.level_config(ctx)
+
+    @blocked_channels.command("add")
+    async def add_channel(
+        self,
+        ctx: commands.Context,
+        channel: discord.CategoryChannel
+        | discord.TextChannel
+        | discord.ForumChannel
+        | discord.VoiceChannel,
+    ):
+        """Add a channel to the blocked channels list.
+
+        Args:
+            ctx: The command context.
+            channel: The channel to add."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            config = await Guild.get(session, ctx.guild.id)
+            if channel.id in config.blocked_channels:
+                return await ctx.send(
+                    f"{channel_name(channel)} is already on the channel blocklist."
+                )
+            config.blocked_channels = config.blocked_channels + [channel.id]
+            await session.commit()
+        await ctx.send(f"Added {channel_name(channel)} to the blocklist!")
+
+    @blocked_channels.command(name="remove")
+    async def remove_channel(
+        self,
+        ctx: commands.Context,
+        channel: discord.CategoryChannel
+        | discord.TextChannel
+        | discord.ForumChannel
+        | discord.VoiceChannel,
+    ):
+        """Remove a channel from the blocked channels list.
+
+        Args:
+            ctx: The command context.
+            channel: The channel to remove."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            config = await Guild.get(session, ctx.guild.id)
+            if channel.id not in config.blocked_channels:
+                return await ctx.send(
+                    f"{channel_name(channel)} is already not on the channel blocklist."
+                )
+            config.blocked_channels = [
+                c for c in config.blocked_channels if c != channel.id
+            ]
+            await session.commit()
+        await ctx.send(content=f"Removed {channel_name(channel)} from the blocklist!")
+
+    @level_config.group("blocked-roles", fallback="show")
+    async def blocked_roles(self, ctx: commands.Context):
+        """Show this server's current blocked roles."""
+        return await self.level_config(ctx)
+
+    @blocked_roles.command("add")
+    async def add_role(
+        self,
+        ctx: commands.Context,
+        role: discord.Role,
+    ):
+        """Add a role to the blocked roles list, preventing users with the role from gaining levels.
+
+        Args:
+            ctx: The command context.
+            role: The role to add."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            config = await Guild.get(session, ctx.guild.id)
+            if role.id in config.blocked_roles:
+                return await ctx.send(
+                    f"{role.mention} is already on the role blocklist."
+                )
+            config.blocked_roles = config.blocked_roles + [role.id]
+            await session.commit()
+        await ctx.send(f"Added {role.mention} to the blocklist!")
+
+    @blocked_roles.command(name="remove")
+    async def remove_role(self, ctx: commands.Context, role: discord.Role):
+        """Remove a role from the blocked roles list, allowing users with the role to gain levels again.
+
+        Args:
+            ctx: The command context.
+            role: The role to remove."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            config = await Guild.get(session, ctx.guild.id)
+            if role.id not in config.blocked_roles:
+                return await ctx.send(
+                    f"{role.mention} is already not on the role blocklist."
+                )
+            config.blocked_roles = [r for r in config.blocked_roles if r != role.id]
+            await session.commit()
+        await ctx.send(content=f"Removed {role.mention} from the blocklist!")
 
     @level_config.command("export")
     async def export(self, ctx: commands.Context):
@@ -41,11 +245,12 @@ class LevelConfig(commands.Cog):
         if not ctx.guild:
             raise NoPrivateMessage()
 
-        config = await db.Guild.get(ctx.guild.id)
+        async with async_session() as session:
+            config = await Guild.get(session, ctx.guild.id)
         config_export = io.BytesIO(
             json.dumps(config.to_json(), indent="  ").encode("utf-8")
         )
-        levels = await db.Level.get_leaderboard(ctx.guild.id)
+        levels = await Level.get_leaderboard(ctx.guild.id)
         level_export = io.BytesIO(
             json.dumps([level.to_json() for level in levels], indent="  ").encode(
                 "utf-8"
@@ -78,13 +283,13 @@ class LevelConfig(commands.Cog):
         file = json.loads(raw_file)
 
         try:
-            export = db.LeaderboardExport(users=file)
+            export = LeaderboardExport(users=file)
         except pydantic.ValidationError as exc:
             raise CoffeeFoxException.from_pydantic_error("Invalid export file.", exc)
 
-        async with db.async_session.begin() as session:
+        async with async_session.begin() as session:
             for l in export.users:
-                statement = upsert(db.Level).values(
+                statement = upsert(Level).values(
                     {
                         "user_id": l.user_id,
                         "guild_id": ctx.guild.id,
@@ -93,7 +298,7 @@ class LevelConfig(commands.Cog):
                     }
                 )
                 statement = statement.on_conflict_do_update(
-                    index_elements=[db.Level.user_id, db.Level.guild_id],
+                    index_elements=[Level.user_id, Level.guild_id],
                     set_={
                         "exp": statement.excluded.exp,
                         "colour": statement.excluded.colour,
@@ -121,25 +326,25 @@ class LevelConfig(commands.Cog):
         raw_file = await export_file.read()
         file = json.loads(raw_file)
         try:
-            export = db.GuildExport(**file)
+            export = GuildExport(**file)
         except pydantic.ValidationError as exc:
             raise CoffeeFoxException.from_pydantic_error("Invalid export file.", exc)
 
-        async with db.async_session() as session:
+        async with async_session() as session:
             config = await session.scalar(
-                sa.select(db.Guild)
-                .where(db.Guild.id == ctx.guild.id)
-                .options(so.joinedload(db.Guild.level_rewards))
+                sa.select(Guild)
+                .where(Guild.id == ctx.guild.id)
+                .options(so.joinedload(Guild.level_rewards))
             )
             if not config:
-                raise db.NonInitException("Guild", ctx.guild.id)
+                raise NonInitException("Guild", ctx.guild.id)
 
             await session.execute(
-                sa.delete(db.LevelReward).where(db.LevelReward.guild_id == ctx.guild.id)
+                sa.delete(LevelReward).where(LevelReward.guild_id == ctx.guild.id)
             )
 
             await session.execute(
-                sa.insert(db.LevelReward).values(
+                sa.insert(LevelReward).values(
                     [
                         {"guild_id": ctx.guild.id, "role_id": r.id, "level": r.level}
                         for r in export.level_rewards
@@ -157,7 +362,7 @@ class LevelConfig(commands.Cog):
 
 
 class GuildConfigView(ui.LayoutView):
-    def __init__(self, guild: discord.Guild, config: db.Guild):
+    def __init__(self, guild: discord.Guild, config: Guild):
         super().__init__()
 
         container = ui.Container(
@@ -166,14 +371,16 @@ class GuildConfigView(ui.LayoutView):
         )
 
         if len(config.level_rewards) > 0:
+            all_rewards = config.level_rewards
+            all_rewards.sort(key=lambda r: r.level)
             rewards = "\n".join(
                 [
                     f"Level {reward.level}: <@&{reward.role_id}>"
-                    for reward in config.level_rewards
+                    for reward in all_rewards
                 ]
             )
             container.add_item(ui.Separator()).add_item(
-                ui.TextDisplay(f"## Level rewards\n{'\n'.join(rewards)}")
+                ui.TextDisplay(f"## Level rewards\n{rewards}")
             )
 
         if len(config.blocked_channels) > 0:

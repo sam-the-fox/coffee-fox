@@ -59,16 +59,6 @@ class Levels(commands.Cog):
         )
         await ctx.send(view=view)
 
-    @commands.command("meow")
-    async def meow(self, ctx: commands.Context):
-        view = PaginateView[int](
-            title="meow",
-            data=range(1, 500),
-            transformer=lambda idx, i: f"index={idx}, i={i}",
-            user=ctx.author,
-        )
-        await ctx.send(view=view)
-
     @commands.Cog.listener()
     async def on_message(self, msg: discord.Message):
         if (

@@ -108,6 +108,16 @@ class CoffeeFox(commands.Bot):
             session.add(Guild(id=guild.id))
             await session.commit()
 
+    @override
+    async def on_message(self, message: discord.Message):
+        # Only run text commands if the user is an administrator.
+        if (
+            isinstance(message.author, discord.Member)
+            and message.author.guild_permissions.administrator
+        ):
+            await self.process_commands(message)
+
+
 class _ExpectedExceptionView(ui.LayoutView):
     def __init__(
         self,

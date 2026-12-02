@@ -87,15 +87,19 @@ class Level(Base):
     )
     colour: so.Mapped[int | None] = so.mapped_column(sa.Integer())
 
-    blocked_until: so.Mapped[datetime | None] = so.mapped_column()
-    blocked_by: so.Mapped[int | None] = so.mapped_column()
+    blocked_until: so.Mapped[datetime | None] = so.mapped_column(
+        sa.TIMESTAMP(timezone=True)
+    )
+    blocked_by: so.Mapped[int | None] = so.mapped_column(sa.BigInteger())
 
     @property
     def level(self) -> int:
         return exp_to_level(self.exp)
 
     @staticmethod
-    async def get_user(session: AsyncSession, user_id: int, guild_id: int) -> "Level":
+    async def get_user(
+        session: AsyncSession, user_id: int, guild_id: int, commit: bool = True
+    ) -> "Level":
         statement = sa.select(Level).where(
             Level.user_id == user_id, Level.guild_id == guild_id
         )
@@ -107,7 +111,8 @@ class Level(Base):
                 last_exp=datetime.fromtimestamp(0, UTC),
             )
             session.add(row)
-            await session.commit()
+            if commit:
+                await session.commit()
         return row
 
     @staticmethod

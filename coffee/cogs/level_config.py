@@ -1,12 +1,13 @@
 import io
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 
 import discord
 import pydantic
 import sqlalchemy as sa
 import sqlalchemy.orm as so
-from discord import Colour, ui
+from discord import Colour, app_commands, ui
 from discord.ext import commands
 from discord.ext.commands import NoPrivateMessage
 from sqlalchemy.dialects.postgresql import insert as upsert
@@ -20,7 +21,7 @@ from coffee.db import (
     LevelReward,
     NonInitException,
 )
-from coffee.utils import CoffeeFoxException
+from coffee.utils import CoffeeFoxException, Duration, PaginateView, indefinite_time
 
 
 async def setup(bot: CoffeeFox):
@@ -38,9 +39,89 @@ def channel_name(channel: discord.abc.GuildChannel) -> str:
 class LevelConfig(commands.Cog):
     logger = logging.getLogger("cogs.LevelConfig")
 
+    @commands.hybrid_group("nolevels", fallback="add")
+    @app_commands.default_permissions(manage_messages=True)
+    async def nolevels(
+        self,
+        ctx: commands.Context,
+        user: discord.User | discord.Member,
+        duration: Duration | None = None,
+    ):
+        """Block a user from gaining levels for the specified duration.
+
+        Args:
+            ctx: The command context.
+            user: The user to block from gaining levels.
+            duration: The duration to block them for."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        # Can't have indefinite level blocks... so a None duration is 500 years
+        if not duration:
+            duration = timedelta(days=500 * 365)  # ty: ignore[invalid-assignment]
+
+        async with async_session.begin() as session:
+            level = await Level.get_user(session, user.id, ctx.guild.id, commit=False)
+            level.blocked_until = datetime.now(UTC) + duration  # ty: ignore[unsupported-operator]
+            level.blocked_by = ctx.author.id
+            await session.commit()
+
+        await ctx.reply(
+            f"Success! {user.mention} can no longer"
+            + f"gain levels {indefinite_time(level.blocked_until)}!"  # ty: ignore[invalid-argument-type]
+        )
+
+    @nolevels.command("list")
+    async def nolevels_list(self, ctx: commands.Context):
+        """Show the list of users currently blocked from gaining levels."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session() as session:
+            statement = (
+                sa.select(Level)
+                .where(Level.guild_id == ctx.guild.id, Level.blocked_until != None)
+                .order_by(Level.blocked_until)
+                .order_by(Level.user_id)
+            )
+            blocked_users = (await session.scalars(statement)).all()
+
+        view = PaginateView[Level](
+            title=f"Noleveled users for {ctx.guild.name}",
+            data=blocked_users,
+            transformer=lambda _, l: (
+                f"<@{l.user_id}> ({l.user_id})\n"
+                + indefinite_time(l.blocked_until)  # ty: ignore[invalid-argument-type]
+                + f"\nby <@{l.blocked_by}> ({l.blocked_by})"
+            ),
+            user=ctx.author,
+            joiner="\n\n",
+        )
+        await ctx.send(view=view)
+
+    @nolevels.command("remove")
+    async def nolevels_remove(
+        self, ctx: commands.Context, user: discord.User | discord.Member
+    ):
+        """Let a user gain levels again.
+
+        Args:
+            ctx: The command context.
+            user: The user to remove from the nolevels list."""
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session.begin() as session:
+            level = await Level.get_user(session, user.id, ctx.guild.id, commit=False)
+            level.blocked_until = None
+            level.blocked_by = None
+            await session.commit()
+
+        await ctx.reply(f"Success! {user.mention} can gain levels again!")
+
     @commands.hybrid_group("level-cfg", fallback="show")
     @commands.guild_only()
-    @commands.has_guild_permissions(manage_guild=True)
+    @app_commands.default_permissions(manage_guild=True)
     async def level_config(self, ctx: commands.Context):
         """Show this server's level configuration."""
 

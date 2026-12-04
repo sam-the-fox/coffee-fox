@@ -12,7 +12,7 @@ from discord.ext.commands import NoPrivateMessage
 
 from coffee import CoffeeFox, async_session
 from coffee.db import Guild, GuildExport, LevelReward, NonInitException
-from coffee.utils import CoffeeFoxException
+from coffee.utils import CoffeeFoxException, yes_no
 
 
 async def setup(bot: CoffeeFox):
@@ -32,6 +32,52 @@ class ConfigCommands(commands.Cog):
         async with async_session() as session:
             config = await Guild.get(session, ctx.guild.id)
         await ctx.send(view=_GuildConfigView(ctx.guild, config))
+
+    @config.command("reports")
+    async def reports(
+        self,
+        ctx: commands.Context,
+        channel: discord.TextChannel | None,
+    ):
+        """Set the reports channel for this server.
+
+        :param channel: The channel to send reports to. If not set, disable reports.
+        """
+        if not ctx.guild:
+            raise NoPrivateMessage()
+
+        async with async_session() as session:
+            config = await Guild.get(session, ctx.guild.id)
+
+            if config.reports_channel and not channel:
+                disable = await yes_no(
+                    ctx,
+                    "Are you sure you want to disable reports?",
+                    yes_is_dangerous=True,
+                )
+                if not disable:
+                    return await ctx.send(
+                        f"Cancelled. Reports are still being sent to <#{config.reports_channel}>."
+                    )
+
+                config.reports_channel = None
+                await session.commit()
+                return await ctx.send(
+                    "Reports have been disabled.\n"
+                    + "**If the `/report` command is currently enabled, disable it in Discord's settings.**"
+                )
+            elif not channel:
+                return await ctx.send(
+                    "Reports are currently disabled. To enable them, rerun this command with a channel."
+                )
+
+            config.reports_channel = channel.id
+            await session.commit()
+
+            await ctx.send(
+                f"Success! Reports will now be sent to {channel.mention}.\n"
+                + "**If the `/report` command is currently disabled, enable it in Discord's settings.**"
+            )
 
     @config.command("export")
     async def export(self, ctx: commands.Context):

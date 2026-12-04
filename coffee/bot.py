@@ -19,6 +19,7 @@ class CoffeeFox(commands.Bot):
         "coffee.cogs.config",
         "coffee.cogs.level",
         "coffee.cogs.level_config",
+        "coffee.cogs.meta",
         "coffee.cogs.report",
     ]
 

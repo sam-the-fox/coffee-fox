@@ -15,7 +15,12 @@ from config import Config
 class CoffeeFox(commands.Bot):
     intents = discord.Intents(guilds=True, guild_messages=True)
     logger = logging.getLogger("CoffeeFox")
-    _extensions: ClassVar[list[str]] = ["coffee.cogs.level", "coffee.cogs.level_config"]
+    _extensions: ClassVar[list[str]] = [
+        "coffee.cogs.config",
+        "coffee.cogs.level",
+        "coffee.cogs.level_config",
+        "coffee.cogs.report",
+    ]
 
     def __init__(self):
         super().__init__(

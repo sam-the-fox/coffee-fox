@@ -27,9 +27,7 @@ class Levels(commands.Cog):
     ):
         """Show your or another user's level card.
 
-        Args:
-            ctx: The command context.
-            user: The user to look up, or yourself if left blank.
+        :param user: The user to look up, or yourself if left blank.
         """
         if not ctx.guild:
             raise NoPrivateMessage()

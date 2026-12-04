@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 import discord
 import pydantic
 import sqlalchemy as sa
-import sqlalchemy.orm as so
 from discord import Colour, app_commands, ui
 from discord.ext import commands
 from discord.ext.commands import NoPrivateMessage
@@ -15,11 +14,9 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from coffee import CoffeeFox, async_session
 from coffee.db import (
     Guild,
-    GuildExport,
     LeaderboardExport,
     Level,
     LevelReward,
-    NonInitException,
 )
 from coffee.utils import CoffeeFoxException, Duration, PaginateView, indefinite_time
 
@@ -49,10 +46,9 @@ class LevelConfig(commands.Cog):
     ):
         """Block a user from gaining levels for the specified duration.
 
-        Args:
-            ctx: The command context.
-            user: The user to block from gaining levels.
-            duration: The duration to block them for."""
+        :param user: The user to block from gaining levels.
+        :param duration: The duration to block them for.
+        """
         if not ctx.guild:
             raise NoPrivateMessage()
 
@@ -105,9 +101,8 @@ class LevelConfig(commands.Cog):
     ):
         """Let a user gain levels again.
 
-        Args:
-            ctx: The command context.
-            user: The user to remove from the nolevels list."""
+        :param user: The user to remove from the nolevels list.
+        """
         if not ctx.guild:
             raise NoPrivateMessage()
 
@@ -129,7 +124,7 @@ class LevelConfig(commands.Cog):
             raise NoPrivateMessage()
         async with async_session() as session:
             config = await Guild.get(session, ctx.guild.id)
-        await ctx.send(view=GuildConfigView(ctx.guild, config))
+        await ctx.send(view=_GuildConfigView(ctx.guild, config))
 
     @level_config.group("rewards", fallback="show")
     async def rewards(self, ctx: commands.Context):
@@ -140,10 +135,8 @@ class LevelConfig(commands.Cog):
     async def add_reward(self, ctx: commands.Context, level: int, role: discord.Role):
         """Add a level reward.
 
-        Args:
-            ctx: The command context.
-            level: The level the reward should be given at.
-            role: The role to give as a reward.
+        :param level: The level the reward should be given at.
+        :param role: The role to give as a reward.
         """
         if not ctx.guild:
             raise NoPrivateMessage()
@@ -180,9 +173,7 @@ class LevelConfig(commands.Cog):
     async def remove_reward(self, ctx: commands.Context, level: int):
         """Remove a level reward.
 
-        Args:
-            ctx: The command context.
-            level: The level to remove the reward from.
+        :param level: The level to remove the reward from.
         """
         if not ctx.guild:
             raise NoPrivateMessage()
@@ -251,9 +242,8 @@ class LevelConfig(commands.Cog):
     ):
         """Remove a channel from the blocked channels list.
 
-        Args:
-            ctx: The command context.
-            channel: The channel to remove."""
+        :param channel: The channel to remove.
+        """
         if not ctx.guild:
             raise NoPrivateMessage()
 
@@ -282,9 +272,8 @@ class LevelConfig(commands.Cog):
     ):
         """Add a role to the blocked roles list, preventing users with the role from gaining levels.
 
-        Args:
-            ctx: The command context.
-            role: The role to add."""
+        :param role: The role to add.
+        """
         if not ctx.guild:
             raise NoPrivateMessage()
 
@@ -302,9 +291,8 @@ class LevelConfig(commands.Cog):
     async def remove_role(self, ctx: commands.Context, role: discord.Role):
         """Remove a role from the blocked roles list, allowing users with the role to gain levels again.
 
-        Args:
-            ctx: The command context.
-            role: The role to remove."""
+        :param role: The role to remove.
+        """
         if not ctx.guild:
             raise NoPrivateMessage()
 
@@ -320,17 +308,12 @@ class LevelConfig(commands.Cog):
 
     @level_config.command("export")
     async def export(self, ctx: commands.Context):
-        """Export this server's level configuration and user levels."""
+        """Export this server's leaderboard."""
         await ctx.defer()
 
         if not ctx.guild:
             raise NoPrivateMessage()
 
-        async with async_session() as session:
-            config = await Guild.get(session, ctx.guild.id)
-        config_export = io.BytesIO(
-            json.dumps(config.to_json(), indent="  ").encode("utf-8")
-        )
         levels = await Level.get_leaderboard(ctx.guild.id)
         level_export = io.BytesIO(
             json.dumps([level.to_json() for level in levels], indent="  ").encode(
@@ -340,21 +323,17 @@ class LevelConfig(commands.Cog):
 
         await ctx.send(
             "Here you go!",
-            files=[
-                discord.File(level_export, "leaderboard-export.json"),
-                discord.File(config_export, "level-config-export.json"),
-            ],
+            files=[discord.File(level_export, "leaderboard-export.json")],
         )
 
     @level_config.command("import-levels")
+    @app_commands.rename(export_file="export-file")
     async def import_levels(
         self, ctx: commands.Context, export_file: discord.Attachment
     ):
         """Import a leaderboard export, overwriting existing entries.
 
-        Args:
-            ctx: The command context.
-            export_file: The file to import.
+        :param export_file: The file to import.
         """
         if not ctx.guild:
             raise NoPrivateMessage()
@@ -390,59 +369,8 @@ class LevelConfig(commands.Cog):
 
         await ctx.send(f"Success! Imported {len(export.users):,d} levels.")
 
-    @level_config.command("import-config")
-    async def import_config(
-        self, ctx: commands.Context, export_file: discord.Attachment
-    ):
-        """Import a configuration, overwriting the existing configuration.
 
-        Args:
-            ctx: The command context.
-            export_file: The file to import.
-        """
-        if not ctx.guild:
-            raise NoPrivateMessage()
-        await ctx.defer()
-
-        raw_file = await export_file.read()
-        file = json.loads(raw_file)
-        try:
-            export = GuildExport(**file)
-        except pydantic.ValidationError as exc:
-            raise CoffeeFoxException.from_pydantic_error("Invalid export file.", exc)
-
-        async with async_session() as session:
-            config = await session.scalar(
-                sa.select(Guild)
-                .where(Guild.id == ctx.guild.id)
-                .options(so.joinedload(Guild.level_rewards))
-            )
-            if not config:
-                raise NonInitException("Guild", ctx.guild.id)
-
-            await session.execute(
-                sa.delete(LevelReward).where(LevelReward.guild_id == ctx.guild.id)
-            )
-
-            await session.execute(
-                sa.insert(LevelReward).values(
-                    [
-                        {"guild_id": ctx.guild.id, "role_id": r.id, "level": r.level}
-                        for r in export.level_rewards
-                    ]
-                )
-            )
-
-            config.levels_enabled = export.levels_enabled
-            config.blocked_channels = export.blocked_channels
-            config.blocked_roles = export.blocked_roles
-
-            await session.commit()
-
-        await ctx.send("Successfully imported server configuration!")
-
-
-class GuildConfigView(ui.LayoutView):
+class _GuildConfigView(ui.LayoutView):
     def __init__(self, guild: discord.Guild, config: Guild):
         super().__init__()
 

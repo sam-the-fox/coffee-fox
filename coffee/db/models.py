@@ -34,6 +34,8 @@ class Guild(Base):
         ARRAY(sa.BigInteger()), default=[]
     )
 
+    reports_channel: so.Mapped[int | None] = so.mapped_column(sa.BigInteger())
+
     level_rewards: so.Mapped[list["LevelReward"]] = so.relationship()
     levels: so.Mapped[list["Level"]] = so.relationship()
 

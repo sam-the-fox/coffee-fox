@@ -6,21 +6,6 @@ import discord
 from discord import Colour, ui
 
 
-def _build_container(
-    title: str,
-    content: str,
-    current_page: int,
-    total_pages: int,
-) -> ui.Container:
-    return ui.Container(
-        ui.TextDisplay(f"## {title}"),
-        ui.TextDisplay(content),
-        ui.Separator(),
-        ui.TextDisplay(f"-# Page {current_page}/{total_pages}"),
-        accent_color=Colour.blurple(),
-    )
-
-
 class PaginateView[T](ui.LayoutView):
     _user: discord.User | discord.Member
 
@@ -111,13 +96,13 @@ class PaginateView[T](ui.LayoutView):
         await interaction.response.edit_message(view=self)
 
     def _update_container(self) -> None:
-        self.remove_item(self._container)
-        self.remove_item(self.action_row)
-        self._container = _build_container(
-            self._title,
-            self._get_page(self._current_page),
-            self._current_page,
-            self.total_pages,
+        self.clear_items()
+        self._container = ui.Container(
+            ui.TextDisplay(f"## {self._title}"),
+            ui.TextDisplay(self._get_page(self._current_page)),
+            ui.Separator(),
+            ui.TextDisplay(f"-# Page {self._current_page}/{self.total_pages}"),
+            self.action_row,
+            accent_color=Colour.blurple(),
         )
         self.add_item(self._container)
-        self.add_item(self.action_row)

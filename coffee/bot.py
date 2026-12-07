@@ -13,10 +13,15 @@ from config import Config
 
 
 class CoffeeFox(commands.Bot):
-    intents = discord.Intents(guilds=True, guild_messages=True)
+    intents = discord.Intents(
+        guilds=True,
+        guild_messages=True,
+        emojis_and_stickers=True,
+    )
     logger = logging.getLogger("CoffeeFox")
     _extensions: ClassVar[list[str]] = [
         "coffee.cogs.config",
+        "coffee.cogs.info",
         "coffee.cogs.level",
         "coffee.cogs.level_config",
         "coffee.cogs.meta",

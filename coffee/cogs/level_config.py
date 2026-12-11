@@ -87,7 +87,7 @@ class LevelConfig(commands.Cog):
             data=blocked_users,
             transformer=lambda _, l: (
                 f"<@{l.user_id}> ({l.user_id})\n"
-                + indefinite_time(l.blocked_until)  # ty: ignore[invalid-argument-type]
+                + indefinite_time(l.blocked_until)
                 + f"\nby <@{l.blocked_by}> ({l.blocked_by})"
             ),
             user=ctx.author,

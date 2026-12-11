@@ -28,6 +28,11 @@ class Config:
     )
     """The minimum level of logs to display. Defaults to INFO if not set."""
 
+    use_message_content: bool = env.bool("USE_MESSAGE_CONTENT", True)
+    """Whether to enable the message content intent.
+    
+    If set to False, some functionality will not work."""
+
     @classmethod
     def log_level(cls) -> int:
         """The minimum level of logs to display. Defaults to INFO if not set."""

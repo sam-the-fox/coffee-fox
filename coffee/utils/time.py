@@ -10,6 +10,14 @@ _DURATION_REGEX = re.compile(r"(\d+)(s|m|h|d|w|mo|y)", re.IGNORECASE)
 
 
 def parse_duration(input: str) -> timedelta:
+    """Parses the input string as a duration.
+    Valid input is in the format [integer][unit] repeating. Valid units are
+    s (seconds), m (minutes), h (hours), d (days), w (weeks, 7 days),
+    mo (months, 30 days), y (years, 365 days).
+
+    :raises CoffeeFoxException: If the input string is invalid.
+    """
+
     matches = _DURATION_REGEX.findall(input.lower())
     if len(matches) == 0:
         raise CoffeeFoxException("Invalid duration. Valid units are `s|m|h|d|w|mo|y`.")
@@ -35,7 +43,7 @@ def parse_duration(input: str) -> timedelta:
 
 
 class Duration(Converter):
-    async def convert(self, ctx, argument):
+    async def convert(self, ctx, argument) -> timedelta:
         return parse_duration(argument)
 
 

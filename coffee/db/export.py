@@ -1,4 +1,5 @@
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
@@ -50,3 +51,24 @@ class UserExport(BaseModel):
 
 class LeaderboardExport(BaseModel):
     users: list[UserExport]
+
+
+class NoteExport(BaseModel):
+    id: int
+    user_id: Snowflake
+    moderator_id: Snowflake
+    note: str
+    created_at: datetime
+
+
+type ModLogEntryType = Literal["warning", "mute", "unmute", "kick", "ban", "unban"]
+
+
+class ModLogExport(BaseModel):
+    id: int
+    guild_id: Snowflake
+    action_type: ModLogEntryType
+    user_id: Snowflake
+    mod_id: Snowflake
+    reason: str
+    timestamp: datetime

@@ -8,27 +8,38 @@ from discord import ui
 from discord.ext import commands
 
 from coffee.db import Guild, async_session
-from coffee.utils import CoffeeFoxException
+from coffee.utils import CoffeeFoxException, PluralKitAPI
 from config import Config
 
 
 class CoffeeFox(commands.Bot):
-    intents = discord.Intents(
-        guilds=True,
-        guild_messages=True,
-        emojis_and_stickers=True,
-    )
-    logger = logging.getLogger("CoffeeFox")
     _extensions: ClassVar[list[str]] = [
+        "coffee.cogs.carl_interop",
         "coffee.cogs.config",
         "coffee.cogs.info",
         "coffee.cogs.level",
         "coffee.cogs.level_config",
         "coffee.cogs.meta",
+        "coffee.cogs.mod_log",
         "coffee.cogs.report",
     ]
 
+    intents = discord.Intents(
+        guilds=True,
+        guild_messages=True,
+        message_content=True,
+        emojis_and_stickers=True,
+    )
+    logger = logging.getLogger("CoffeeFox")
+    pk: PluralKitAPI
+
     def __init__(self):
+        if not Config.use_message_content:
+            self.logger.warning(
+                "Message content intent is DISABLED. Some functionality won't work."
+            )
+            self.intents.message_content = False
+
         super().__init__(
             commands.when_mentioned,
             strip_after_prefix=True,
@@ -38,6 +49,8 @@ class CoffeeFox(commands.Bot):
                 everyone=False, users=False, roles=False, replied_user=False
             ),
         )
+
+        self.pk = PluralKitAPI()
 
     @override
     async def setup_hook(self):

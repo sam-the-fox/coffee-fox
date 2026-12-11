@@ -127,7 +127,7 @@ class Levels(commands.Cog):
     @classmethod
     def can_gain_levels(cls, level: Level):
         if level.blocked_until and level.blocked_until > datetime.now(UTC):
-            cls.logger.debug(
+            cls.logger.info(
                 "User %d/%d is blocked from gaining levels until %s, ignoring",
                 level.user_id,
                 level.guild_id,
@@ -137,7 +137,7 @@ class Levels(commands.Cog):
 
         max_last_exp = datetime.now(UTC) - timedelta(minutes=1)
         if level.last_exp > max_last_exp:
-            cls.logger.debug(
+            cls.logger.info(
                 "User %d/%d last got XP at %s (max %s), ignoring",
                 level.user_id,
                 level.guild_id,

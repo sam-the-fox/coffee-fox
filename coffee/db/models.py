@@ -10,7 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from coffee.db import (
     GuildExport,
     LevelRewardExport,
+    ModLogEntryType,
+    ModLogExport,
     NonInitException,
+    NoteExport,
     UserExport,
     async_session,
 )
@@ -145,4 +148,54 @@ class Level(Base):
     def to_json(self) -> dict[str, Any]:
         return UserExport(
             user_id=self.user_id, exp=self.exp, card_color=self.colour
+        ).model_dump(mode="json")
+
+
+class Note(Base):
+    MAX_LENGTH = 900
+
+    __tablename__ = "notes"
+
+    id: so.Mapped[int] = so.mapped_column(sa.Integer(), primary_key=True)
+    guild_id: so.Mapped[int] = so.mapped_column(sa.ForeignKey("guilds.id"), index=True)
+    user_id: so.Mapped[int] = so.mapped_column(sa.BigInteger(), index=True)
+
+    note: so.Mapped[str] = so.mapped_column(sa.Text())
+    moderator_id: so.Mapped[int] = so.mapped_column(sa.BigInteger())
+    created_at: so.Mapped[datetime] = so.mapped_column(
+        sa.TIMESTAMP(timezone=True), default=datetime.now(UTC)
+    )
+
+    def to_json(self) -> dict[str, Any]:
+        return NoteExport(
+            id=self.id,
+            user_id=self.user_id,
+            moderator_id=self.moderator_id,
+            note=self.note,
+            created_at=self.created_at,
+        ).model_dump(mode="json")
+
+
+class ModLogEntry(Base):
+    __tablename__ = "mod_log"
+
+    id: so.Mapped[int] = so.mapped_column(sa.Integer(), primary_key=True)
+    guild_id: so.Mapped[int] = so.mapped_column(sa.ForeignKey("guilds.id"), index=True)
+    user_id: so.Mapped[int] = so.mapped_column(sa.BigInteger(), index=True)
+    type: so.Mapped[ModLogEntryType] = so.mapped_column(sa.Text())
+    moderator_id: so.Mapped[int] = so.mapped_column(sa.BigInteger())
+    reason: so.Mapped[str] = so.mapped_column(sa.Text())
+    created_at: so.Mapped[datetime] = so.mapped_column(
+        sa.TIMESTAMP(timezone=True), default=datetime.now(UTC)
+    )
+
+    def to_json(self) -> dict[str, Any]:
+        return ModLogExport(
+            id=self.id,
+            guild_id=self.guild_id,
+            action_type=self.type,
+            user_id=self.user_id,
+            mod_id=self.moderator_id,
+            reason=self.reason,
+            timestamp=self.created_at,
         ).model_dump(mode="json")

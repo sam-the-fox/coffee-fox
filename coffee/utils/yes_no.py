@@ -12,8 +12,20 @@ async def yes_no(
     timeout: float = 180.0,
     yes: str = "Yes",
     no: str = "No",
-    yes_is_dangerous: bool = False
+    yes_is_dangerous: bool = False,
 ) -> bool:
+    """Asks the user a yes/no question.
+
+    :param ctx: The context of the command invoking this function.
+    :param message: The question to ask the user.
+    :param timeout: After how long the question will time out in seconds, if no answer is given. Defaults to 180 seconds.
+    :param yes: The text used for the "Yes" button.
+    :param no: The text used for the "No" button.
+    :param yes_is_dangerous: Whether "Yes" leads to a dangerous action. If set, the "Yes" button will be red.
+
+    :returns: The answer the user gave, or `False` if the question timed out.
+    """
+
     view = _YesNoView(ctx.author, message, timeout, yes, no, yes_is_dangerous)
     await ctx.send(view=view)
     await view.wait()

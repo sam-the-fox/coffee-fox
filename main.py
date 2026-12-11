@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import subprocess
 
@@ -7,17 +8,20 @@ from coffee.bot import CoffeeFox
 from config import Config
 
 
-def main():
+async def main():
     setup_logging(level=Config.log_level())
 
     logger = logging.getLogger("main")
     if Config.migrate_online:
         logger.info("Running migrations")
-        subprocess.run(["alembic", "upgrade", "head"], check=True)
+        subprocess.run(["alembic", "upgrade", "head"], check=True)  # noqa: ASYNC221
 
     bot = CoffeeFox()
-    bot.run(Config.token)
+    await bot.start(Config.token)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        asyncio.run(main())
+    except asyncio.CancelledError, KeyboardInterrupt:
+        pass

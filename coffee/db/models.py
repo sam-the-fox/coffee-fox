@@ -4,6 +4,7 @@ from typing import Any
 
 import sqlalchemy as sa
 import sqlalchemy.orm as so
+from discord import Status
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,46 @@ from coffee.db import (
 from coffee.utils import exp_to_level
 
 from .engine import Base
+
+
+class DatabaseConfig(Base):
+    __tablename__ = "bot_config"
+
+    id: so.Mapped[int] = so.mapped_column(sa.Integer(), primary_key=True)
+
+    status: so.Mapped[Status] = so.mapped_column(sa.Enum(Status))
+    activity: so.Mapped[str] = so.mapped_column(sa.Text())
+
+    @staticmethod
+    async def get() -> "DatabaseConfig":
+        async with async_session() as session:
+            statement = sa.select(DatabaseConfig).where(DatabaseConfig.id == 1)
+            cfg = await session.scalar(statement)
+            if cfg:
+                return cfg
+
+            cfg = DatabaseConfig(
+                status=Status.dnd,
+                activity="playing with model trains",
+            )
+            session.add(cfg)
+            await session.commit()
+            return cfg
+
+    @staticmethod
+    async def update(**kwargs) -> "DatabaseConfig":
+        async with async_session() as session:
+            statement = (
+                sa.update(DatabaseConfig)
+                .values(**kwargs)
+                .where(DatabaseConfig.id == 1)
+                .returning(DatabaseConfig)
+            )
+            new_cfg = await session.scalar(statement)
+            if not new_cfg:
+                raise NonInitException("DatabaseConfig", 1)
+            await session.commit()
+            return new_cfg
 
 
 class Guild(Base):

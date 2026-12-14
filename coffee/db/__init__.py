@@ -9,10 +9,11 @@ from .export import (
     NoteExport,
     UserExport,
 )
-from .models import Guild, Level, LevelReward, ModLogEntry, Note
+from .models import DatabaseConfig, Guild, Level, LevelReward, ModLogEntry, Note
 
 __all__ = [
     "Base",
+    "DatabaseConfig",
     "Guild",
     "GuildExport",
     "LeaderboardExport",

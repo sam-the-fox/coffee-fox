@@ -7,13 +7,14 @@ import sqlalchemy as sa
 from discord import ui
 from discord.ext import commands
 
-from coffee.db import Guild, async_session
+from coffee.db import DatabaseConfig, Guild, async_session
 from coffee.utils import CoffeeFoxException, PluralKitAPI
 from config import Config
 
 
 class CoffeeFox(commands.Bot):
     _extensions: ClassVar[list[str]] = [
+        "coffee.cogs.admin",
         "coffee.cogs.carl_interop",
         "coffee.cogs.config",
         "coffee.cogs.info",
@@ -27,11 +28,13 @@ class CoffeeFox(commands.Bot):
     intents = discord.Intents(
         guilds=True,
         guild_messages=True,
+        dm_messages=True,
         message_content=True,
         emojis_and_stickers=True,
     )
     logger = logging.getLogger("CoffeeFox")
     pk: PluralKitAPI
+    config: DatabaseConfig
 
     def __init__(self):
         if not Config.use_message_content:
@@ -41,7 +44,7 @@ class CoffeeFox(commands.Bot):
             self.intents.message_content = False
 
         super().__init__(
-            commands.when_mentioned,
+            command_prefix=CoffeeFox._get_prefix,
             strip_after_prefix=True,
             intents=self.intents,
             description="coffee fox",
@@ -52,8 +55,18 @@ class CoffeeFox(commands.Bot):
 
         self.pk = PluralKitAPI()
 
+    @staticmethod
+    def _get_prefix(bot: commands.Bot, message: discord.Message) -> list[str]:
+        if not message.guild:
+            return commands.when_mentioned_or("")(bot, message)
+        return commands.when_mentioned(bot, message)
+
     @override
     async def setup_hook(self):
+        self.config = await DatabaseConfig.get()
+        self.status = self.config.status
+        self.activity = discord.CustomActivity(name=self.config.activity)
+
         for ext in self._extensions:
             self.logger.info("Loading extension %s", ext)
             await self.load_extension(ext)
@@ -69,6 +82,9 @@ class CoffeeFox(commands.Bot):
             else:
                 self.logger.info("Syncing commands with Discord globally")
                 await self.tree.sync()
+
+    async def update_config(self, **kwargs):
+        self.config = await DatabaseConfig.update(**kwargs)
 
     async def on_guild_join(self, guild: discord.Guild):
         await self._on_guild(guild)
@@ -92,7 +108,10 @@ class CoffeeFox(commands.Bot):
                 )
             )
         elif isinstance(exc, commands.CommandNotFound):
-            return await ctx.send(view=_ExpectedExceptionView("That is not a command."))
+            if ctx.guild:
+                return await ctx.send(
+                    view=_ExpectedExceptionView("That is not a command.")
+                )
         elif isinstance(exc, (commands.UserInputError, commands.BadArgument)):
             return await ctx.send(
                 view=_ExpectedExceptionView(
@@ -134,11 +153,11 @@ class CoffeeFox(commands.Bot):
 
     @override
     async def on_message(self, message: discord.Message):
-        # Only run text commands if the user is an administrator.
+        # Only run text commands if the user is an administrator or the command is being used in DMs.
         if (
             isinstance(message.author, discord.Member)
             and message.author.guild_permissions.administrator
-        ):
+        ) or isinstance(message.channel, discord.DMChannel):
             await self.process_commands(message)
 
 

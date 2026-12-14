@@ -1,4 +1,3 @@
-import io
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -17,6 +16,7 @@ from coffee.db import (
     LeaderboardExport,
     Level,
     LevelReward,
+    export_to_file,
 )
 from coffee.utils import CoffeeFoxException, Duration, PaginateView, indefinite_time
 
@@ -315,15 +315,14 @@ class LevelConfig(commands.Cog):
             raise NoPrivateMessage()
 
         levels = await Level.get_leaderboard(ctx.guild.id)
-        level_export = io.BytesIO(
-            json.dumps([level.to_json() for level in levels], indent="  ").encode(
-                "utf-8"
-            )
+        level_export = export_to_file(
+            "leaderboard-export.json",
+            LeaderboardExport(levels),
         )
 
         await ctx.send(
             "Here you go!",
-            files=[discord.File(level_export, "leaderboard-export.json")],
+            files=[level_export],
         )
 
     @level_config.command("import-levels")
@@ -343,12 +342,12 @@ class LevelConfig(commands.Cog):
         file = json.loads(raw_file)
 
         try:
-            export = LeaderboardExport(users=file)
+            export = LeaderboardExport(file)
         except pydantic.ValidationError as exc:
             raise CoffeeFoxException.from_pydantic_error("Invalid export file.", exc)
 
         async with async_session.begin() as session:
-            for l in export.users:
+            for l in export.root:
                 statement = upsert(Level).values(
                     {
                         "user_id": l.user_id,
@@ -367,7 +366,7 @@ class LevelConfig(commands.Cog):
 
                 await session.execute(statement)
 
-        await ctx.send(f"Success! Imported {len(export.users):,d} levels.")
+        await ctx.send(f"Success! Imported {len(export.root):,d} levels.")
 
 
 class _GuildConfigView(ui.LayoutView):

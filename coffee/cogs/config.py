@@ -1,4 +1,3 @@
-import io
 import json
 import logging
 
@@ -8,10 +7,18 @@ import sqlalchemy as sa
 import sqlalchemy.orm as so
 from discord import app_commands, ui
 from discord.ext import commands
-from discord.ext.commands import NoPrivateMessage
 
 from coffee import CoffeeFox, async_session
-from coffee.db import Guild, GuildExport, LevelReward, NonInitException
+from coffee.db import (
+    Guild,
+    GuildExport,
+    LevelReward,
+    ModerationExport,
+    ModLogEntry,
+    NonInitException,
+    Note,
+    export_to_file,
+)
 from coffee.utils import CoffeeFoxException, yes_no
 
 
@@ -26,9 +33,7 @@ class ConfigCommands(commands.Cog):
     @app_commands.default_permissions(manage_guild=True)
     async def config(self, ctx: commands.Context):
         """Show this server's configuration."""
-
-        if not ctx.guild:
-            raise NoPrivateMessage()
+        assert ctx.guild
         async with async_session() as session:
             config = await Guild.get(session, ctx.guild.id)
         await ctx.send(view=_GuildConfigView(ctx.guild, config))
@@ -43,9 +48,7 @@ class ConfigCommands(commands.Cog):
 
         :param channel: The channel to send reports to. If not set, disable reports.
         """
-        if not ctx.guild:
-            raise NoPrivateMessage()
-
+        assert ctx.guild
         async with async_session() as session:
             config = await Guild.get(session, ctx.guild.id)
 
@@ -82,21 +85,43 @@ class ConfigCommands(commands.Cog):
     @config.command("export")
     async def export(self, ctx: commands.Context):
         """Export this server's configuration."""
+        assert ctx.guild
         await ctx.defer()
-
-        if not ctx.guild:
-            raise NoPrivateMessage()
 
         async with async_session() as session:
             config = await Guild.get(session, ctx.guild.id)
-        config_export = io.BytesIO(
-            json.dumps(config.to_json(), indent="  ").encode("utf-8")
+        config_export = export_to_file(
+            "config-export.json", GuildExport.model_validate(config)
         )
 
-        await ctx.send(
-            "Here you go!",
-            files=[discord.File(config_export, "config-export.json")],
+        await ctx.send("Here you go!", files=[config_export])
+
+    @config.command("export-modlog")
+    async def export_modlog(self, ctx: commands.Context):
+        """Export this server's moderation logs."""
+        assert ctx.guild
+        await ctx.defer()
+
+        async with async_session() as session:
+            mod_log_entries = await session.scalars(
+                sa.select(ModLogEntry)
+                .where(ModLogEntry.guild_id == ctx.guild.id)
+                .order_by(ModLogEntry.user_id, ModLogEntry.id)
+            )
+            notes = await session.scalars(
+                sa.select(Note)
+                .where(Note.guild_id == ctx.guild.id)
+                .order_by(Note.user_id, Note.id)
+            )
+
+        export = export_to_file(
+            "moderation-export.json",
+            ModerationExport(
+                guild_id=ctx.guild.id, mod_logs=mod_log_entries.all(), notes=notes.all()
+            ),
         )
+
+        await ctx.send("Here you go!", files=[export])
 
     @config.command("import")
     @app_commands.rename(export_file="export-file")
@@ -107,8 +132,7 @@ class ConfigCommands(commands.Cog):
 
         :param export_file: The file to import.
         """
-        if not ctx.guild:
-            raise NoPrivateMessage()
+        assert ctx.guild
         await ctx.defer()
 
         raw_file = await export_file.read()

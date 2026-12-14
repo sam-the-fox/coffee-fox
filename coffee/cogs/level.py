@@ -75,9 +75,7 @@ class Levels(commands.Cog):
         category_id: int | None = None
         if isinstance(msg.channel, discord.Thread):
             channel_id = msg.channel.parent_id
-            category_id = (
-                msg.channel.parent.category_id
-            )  # ty: ignore[missing-union-attribute]
+            category_id = msg.channel.parent.category_id  # ty: ignore[missing-union-attribute]
 
         if (
             channel_id in config.blocked_channels

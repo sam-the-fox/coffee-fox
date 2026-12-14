@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Any
 
 import sqlalchemy as sa
 import sqlalchemy.orm as so
@@ -9,13 +8,8 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from coffee.db import (
-    GuildExport,
-    LevelRewardExport,
     ModLogEntryType,
-    ModLogExport,
     NonInitException,
-    NoteExport,
-    UserExport,
     async_session,
 )
 from coffee.utils import exp_to_level
@@ -94,17 +88,6 @@ class Guild(Base):
         if not guild:
             raise NonInitException("Guild", id)
         return guild
-
-    def to_json(self) -> dict[str, Any]:
-        return GuildExport(
-            levels_enabled=self.levels_enabled,
-            level_rewards=[
-                LevelRewardExport(level=r.level, id=r.role_id)
-                for r in self.level_rewards
-            ],
-            blocked_channels=self.blocked_channels,
-            blocked_roles=self.blocked_roles,
-        ).model_dump(mode="json")
 
 
 class LevelReward(Base):
@@ -186,11 +169,6 @@ class Level(Base):
                 return idx + 1
         return None
 
-    def to_json(self) -> dict[str, Any]:
-        return UserExport(
-            user_id=self.user_id, exp=self.exp, card_color=self.colour
-        ).model_dump(mode="json")
-
 
 class Note(Base):
     MAX_LENGTH = 900
@@ -207,15 +185,6 @@ class Note(Base):
         sa.TIMESTAMP(timezone=True), default=datetime.now(UTC)
     )
 
-    def to_json(self) -> dict[str, Any]:
-        return NoteExport(
-            id=self.id,
-            user_id=self.user_id,
-            moderator_id=self.moderator_id,
-            note=self.note,
-            created_at=self.created_at,
-        ).model_dump(mode="json")
-
 
 class ModLogEntry(Base):
     __tablename__ = "mod_log"
@@ -229,14 +198,3 @@ class ModLogEntry(Base):
     created_at: so.Mapped[datetime] = so.mapped_column(
         sa.TIMESTAMP(timezone=True), default=datetime.now(UTC)
     )
-
-    def to_json(self) -> dict[str, Any]:
-        return ModLogExport(
-            id=self.id,
-            guild_id=self.guild_id,
-            action_type=self.type,
-            user_id=self.user_id,
-            mod_id=self.moderator_id,
-            reason=self.reason,
-            timestamp=self.created_at,
-        ).model_dump(mode="json")

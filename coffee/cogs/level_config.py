@@ -8,6 +8,7 @@ import sqlalchemy as sa
 from discord import Colour, app_commands, ui
 from discord.ext import commands
 from discord.ext.commands import NoPrivateMessage
+from humanize import precisedelta
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from coffee import CoffeeFox, async_session
@@ -314,14 +315,16 @@ class LevelConfig(commands.Cog):
         if not ctx.guild:
             raise NoPrivateMessage()
 
+        start = datetime.now(UTC)
         levels = await Level.get_leaderboard(ctx.guild.id)
         level_export = export_to_file(
             "leaderboard-export.json",
             LeaderboardExport(levels),
         )
+        elapsed = datetime.now(UTC) - start
 
         await ctx.send(
-            "Here you go!",
+            f"Here you go! Exported {len(levels):,d} levels in {precisedelta(elapsed)}.",
             files=[level_export],
         )
 
@@ -346,6 +349,7 @@ class LevelConfig(commands.Cog):
         except pydantic.ValidationError as exc:
             raise CoffeeFoxException.from_pydantic_error("Invalid export file.", exc)
 
+        start = datetime.now(UTC)
         async with async_session.begin() as session:
             for l in export.root:
                 statement = upsert(Level).values(
@@ -365,8 +369,11 @@ class LevelConfig(commands.Cog):
                 )
 
                 await session.execute(statement)
+        elapsed = datetime.now(UTC) - start
 
-        await ctx.send(f"Success! Imported {len(export.root):,d} levels.")
+        await ctx.send(
+            f"Success! Imported {len(export.root):,d} levels in {precisedelta(elapsed)}."
+        )
 
 
 class _GuildConfigView(ui.LayoutView):
